@@ -21,7 +21,7 @@ export async function nativeInput(tabId:number,action:BrowserAction,point:Point,
   try{
     await validate();chrome.debugger.onEvent.addListener(opening);await chrome.debugger.sendCommand(target,'Page.enable');
     const send=async(method:string,params:Record<string,unknown>,release=false)=>{if(handling)await handling;if(blocked)throw new PilotError('needs_user');await validate(release);sent=true;let timer:ReturnType<typeof setTimeout>|undefined;try{await Promise.race([chrome.debugger.sendCommand(target,method,params),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new PilotError(blocked?'needs_user':'native_input_timeout')),3000);})]);}finally{clearTimeout(timer);}};
-    if(action.type==='fill')await send('Input.insertText',{text:action.value});
+    if(action.type==='fill'||action.type==='replace')await send('Input.insertText',{text:action.type==='fill'?action.value:action.text});
     else if(action.type==='key'){
       const [key,code,windowsVirtualKeyCode]=keys[action.key],modifiers=action.shift?8:0;
       await send('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode,modifiers,...(['Enter','Space'].includes(action.key)?{text:action.key==='Enter'?'\r':' '}: {})});

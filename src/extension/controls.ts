@@ -39,6 +39,7 @@ export async function domAction(registry:Registry,action:BrowserAction,allowedOr
   }
   if(action.type==='fill'){
     if(action.backend==='native')throw new Error('native_backend_required');
+    if(el instanceof HTMLElement&&el.isContentEditable)throw new Error('native_backend_required');
     if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement))throw new Error('wrong_target_kind');
     if(el instanceof HTMLInputElement&&['password','file','hidden','checkbox','radio','button','submit','reset'].includes(el.type))throw new Error('sensitive_or_unsupported_field');
     const previous=el.value,prototype=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype,setter=Object.getOwnPropertyDescriptor(prototype,'value')?.set;
@@ -50,13 +51,13 @@ export async function domAction(registry:Registry,action:BrowserAction,allowedOr
     return {dispatch:'sent',outcome:'verified',value:el.value};
   }
   if(action.type==='replace'){
+    if(action.backend==='native')throw new Error('native_backend_required');
     if(!(el instanceof HTMLElement)||!el.isContentEditable)throw new Error('wrong_target_kind');
     const {range,value}=editorRange(el,action.start,action.end);
     el.focus();const selection=document.getSelection();selection?.removeAllRanges();selection?.addRange(range);
     const multiline=action.text.includes('\n');
     const inserted=multiline?action.text.split('\n').map(line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')).join('<br>'):action.text;
-    // Explicit BRs avoid Chromium creating extra paragraph breaks when pasting
-    // multiline text into an existing paragraph. Every character is escaped.
+    // Keep legacy DOM paragraph semantics; controlled editors require native input.
     if(!document.execCommand(multiline?'insertHTML':'insertText',false,inserted))throw new Error('native_backend_required');
     const expected=value.slice(0,action.start)+action.text+value.slice(action.end);
     if(editorText(el)!==expected)return {dispatch:'sent',outcome:'unknown',code:'verification_failed'};return {dispatch:'sent',outcome:'verified'};

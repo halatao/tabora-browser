@@ -161,7 +161,7 @@ export function createCapabilitySession(id:string,getBinding:()=>Binding|undefin
       const b=binding(),run=getGeneration();
       return withInteractiveTab(b.tabId,async()=>{enforceRecipe(getPolicy(),recipe);await validateTab(b.tabId);if(run!==getGeneration())throw new PilotError('cancelled');},async()=>{
         const start=performance.now();let result:any,nativePrepareMs=0,inputMs=0;try{
-        const native=['click','fill'].includes(plan.action.type)&&(plan.action as any).backend==='native'||['image_click','key','hover','drag'].includes(plan.action.type)||plan.action.type==='check'&&current.targets.find(t=>t.id===plan.action.targetId)?.inputType===undefined;
+        const native=['click','fill','replace'].includes(plan.action.type)&&(plan.action as any).backend==='native'||['image_click','key','hover','drag'].includes(plan.action.type)||plan.action.type==='check'&&current.targets.find(t=>t.id===plan.action.targetId)?.inputType===undefined;
         if(native){
           if(!await chrome.permissions.contains({permissions:['debugger']}))throw new PilotError('native_input_permission_required');
           const preparing=performance.now(),prepared=await sensor(plan.frameId,{op:'native_prepare',snapshotId:current.snapshotId,action:plan.action,visual:plan.visual});nativePrepareMs=performance.now()-preparing;
@@ -173,8 +173,8 @@ export function createCapabilitySession(id:string,getBinding:()=>Binding|undefin
               await sensor(plan.frameId,{op:'native_validate',leaseId:prepared.leaseId,release});
               const actual=await rootPoint(plan.frameId,prepared.point);if(Math.abs(point.x-actual.x)>2||Math.abs(point.y-actual.y)>2)throw new PilotError('target_moved');
             },plan.dialog,current.origin);inputMs=performance.now()-dispatching;
-            if(result.dispatch==='sent'&&(plan.action.type==='check'||plan.action.type==='fill')){
-              try{const actual=await sensor(plan.frameId,{op:'native_finish',leaseId:prepared.leaseId});result.outcome=plan.action.type==='check'?(actual.checked===plan.action.checked?'verified':'failed'):(actual.value===plan.action.value?'verified':'unknown');}catch(error){result={...result,outcome:'unknown',code:error instanceof PilotError?error.code:'verification_failed'};}
+            if(result.dispatch==='sent'&&(plan.action.type==='check'||plan.action.type==='fill'||plan.action.type==='replace')){
+              try{const actual=await sensor(plan.frameId,{op:'native_finish',leaseId:prepared.leaseId});result.outcome=plan.action.type==='check'?(actual.checked===plan.action.checked?'verified':'failed'):(actual.value===(plan.action.type==='fill'?plan.action.value:prepared.expectedValue)?'verified':'unknown');}catch(error){result={...result,outcome:'unknown',code:error instanceof PilotError?error.code:'verification_failed'};}
             }
           }
         }else{

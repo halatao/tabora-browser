@@ -12,13 +12,13 @@ export function workflowChoices(snapshot:ObservationV2,workflow:z.infer<typeof w
     if(target.inputType==='contenteditable'&&!target.readonly&&target.value!==undefined){
       const edits=workflow.edits.filter(source=>source.field===target.name&&(!source.section||source.section===target.section)&&(!source.origin||source.origin===snapshot.origin));
       if(edits.length>1)throw new PilotError('ambiguous_workflow_field');
-      if(edits.length){const edit=edits[0],start=target.value.indexOf(edit.from);if(start>=0){if(target.value.indexOf(edit.from,start+1)>=0)throw new PilotError('ambiguous_text_range');operations.push({description:`Replace only the task-specified text in ${target.name}`,action:{type:'replace',targetId:target.id,start,end:start+edit.from.length,text:edit.text}});}}
+      if(edits.length){const edit=edits[0],start=target.value.indexOf(edit.from);if(start>=0){if(target.value.indexOf(edit.from,start+1)>=0)throw new PilotError('ambiguous_text_range');operations.push({description:`Replace only the task-specified text in ${target.name}`,action:{type:'replace',targetId:target.id,start,end:start+edit.from.length,text:edit.text,backend:workflow.nativeInput?'native':'dom'}});}}
     }
     const sources=workflow.values.filter(source=>source.field===target.name&&(!source.section||source.section===target.section)&&(!source.origin||source.origin===snapshot.origin));
     if(sources.length===1){
       const source=sources[0];let action:BrowserAction|undefined;
       if(typeof source.value==='boolean'&&['checkbox','radio','switch'].includes(target.kind)&&target.checked!==source.value)action={type:'check',targetId:target.id,checked:source.value};
-      if(typeof source.value==='string'&&(['textbox','spinbutton','slider'].includes(target.kind)||target.kind==='combobox'&&target.inputType)&&!target.readonly&&target.value!==source.value)action=target.inputType==='contenteditable'?{type:'replace',targetId:target.id,start:0,end:target.value?.length??0,text:source.value}:{type:'fill',targetId:target.id,value:source.value,backend:workflow.nativeInput&&['text','email','search','tel','url','textarea'].includes(target.inputType??'')?'native':'dom'};
+      if(typeof source.value==='string'&&(['textbox','spinbutton','slider'].includes(target.kind)||target.kind==='combobox'&&target.inputType)&&!target.readonly&&target.value!==source.value)action=target.inputType==='contenteditable'?{type:'replace',targetId:target.id,start:0,end:target.value?.length??0,text:source.value,backend:workflow.nativeInput?'native':'dom'}:{type:'fill',targetId:target.id,value:source.value,backend:workflow.nativeInput&&['text','email','search','tel','url','textarea'].includes(target.inputType??'')?'native':'dom'};
       if(typeof source.value==='string'&&['combobox','listbox'].includes(target.kind)){
         const matches=target.options?.filter(option=>option.label===source.value&&!option.disabled);
         if(matches?.length===1&&!matches[0].selected)action={type:'select',targetId:target.id,indices:[matches[0].index]};

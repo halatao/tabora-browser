@@ -103,6 +103,19 @@ Rich-text edits preserve content outside the specified range. Complex editor
 layouts whose rendered offsets cannot be mapped exactly are refused; this is not
 a complete ProseMirror/CKEditor editing API.
 
+For `contenteditable` targets, use `fill` with `backend:"native"` to replace the
+whole text, or `replace` with `backend:"native"` for an exact range. Both use
+trusted Chrome text input and require debugger permission. Existing `replace`
+calls without a backend retain the limited DOM path for compatibility; that
+path cannot prove an application-controlled editor accepted the change. Native
+workflows select the native replacement path. Explicit DOM fill returns
+`native_backend_required`. The prepared range is bound to the editor's focus,
+original text and selection until dispatch.
+Exact rendered text is verified afterward; this does not prove that the website
+saved its application model. Verify the website's save/send result separately.
+Native paragraph editors may normalize line breaks; a rendered-text mismatch
+returns `unknown` and never triggers automatic replay or DOM fallback.
+
 ## Native input and images
 
 Chrome grants required `debugger` and `downloads` permissions at installation/update. The panel checks the actual grant and directs missing permissions to Chrome; `debugger` cannot be requested as optional.
