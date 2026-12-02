@@ -33,6 +33,7 @@
     "test:widgets": "node --import tsx tests/widget-browser.mjs",
     "test:form-controls": "node tests/form-controls-browser.mjs",
     "test:password": "node --import tsx tests/password-browser.mjs",
+    "test:editors": "node tests/editor-browser.mjs",
     "test:visual": "node --import tsx tests/visual-workflow-browser.mjs",
     "test:capture": "node tests/capture-guard-browser.mjs",
     "test:workflow": "node --import tsx tests/workflow-browser.mjs",

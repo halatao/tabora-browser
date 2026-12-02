@@ -51,10 +51,12 @@ export async function domAction(registry:Registry,action:BrowserAction,allowedOr
   }
   if(action.type==='fill'){
     if(action.backend==='native')throw new Error('native_backend_required');
+    if(el instanceof HTMLElement&&el.isContentEditable)throw new Error('native_backend_required');
     if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement))throw new Error('wrong_target_kind');
     return writeField(el,action.value);
   }
   if(action.type==='replace'){
+    if(action.backend==='native')throw new Error('native_backend_required');
     if(el instanceof HTMLTextAreaElement||el instanceof HTMLInputElement&&['text','email','search','tel','url'].includes(el.type)){
       if(action.end>el.value.length)throw new Error('invalid_range');
       return writeField(el,el.value.slice(0,action.start)+action.text+el.value.slice(action.end));
@@ -64,8 +66,7 @@ export async function domAction(registry:Registry,action:BrowserAction,allowedOr
     el.focus();const selection=document.getSelection();selection?.removeAllRanges();selection?.addRange(range);
     const multiline=action.text.includes('\n');
     const inserted=multiline?action.text.split('\n').map(line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')).join('<br>'):action.text;
-    // Explicit BRs avoid Chromium creating extra paragraph breaks when pasting
-    // multiline text into an existing paragraph. Every character is escaped.
+    // Keep legacy DOM paragraph semantics; controlled editors require native input.
     if(!document.execCommand(multiline?'insertHTML':'insertText',false,inserted))throw new Error('native_backend_required');
     const expected=value.slice(0,action.start)+action.text+value.slice(action.end);
     if(editorText(el)!==expected)return {dispatch:'sent',outcome:'unknown',code:'verification_failed'};return {dispatch:'sent',outcome:'verified'};

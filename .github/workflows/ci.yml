@@ -20,6 +20,7 @@ jobs:
       - run: npx playwright install chromium
       - run: npm run test:form-controls
       - run: npm run test:password
+      - run: npm run test:editors
       - run: npm run test:native
       - run: npm run test:vault-session
       - run: npm run test:managed

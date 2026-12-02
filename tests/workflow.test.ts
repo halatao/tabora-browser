@@ -5,6 +5,17 @@ const target={id:'r1',name:'Customer',kind:'textbox',role:'textbox',visible:true
 const snapshot:ObservationV2={schemaVersion:2,snapshotId:'snapshot',epoch:1,origin:'https://test.local',path:'/',title:'test',targets:[target,{...target,id:'r2',name:'Save',kind:'button',role:'button'}],coverage:{scanned:2,targetCount:2,truncated:false,cursor:0,nextCursor:null},provenance:{source:'page',trust:'untrusted',documentToken:'token'}};
 const workflow=workflowSchema.parse({values:[{field:'Customer',value:'Supplied'}],success:{name:'Receipt',contains:'Saved'},nativeInput:false});
 test('workflow values are task-bound and readonly/secret controls never offer writes',()=>{const operations=workflowChoices(snapshot,workflow,false);assert(operations.some(op=>op.action?.type==='fill'&&op.action.value==='Supplied'));assert(!workflowChoices(snapshot,workflow,true).some(op=>op.action));assert(!workflowChoices({...snapshot,targets:[{...target,secret:true}]},workflow,false).some(op=>op.action));});
+
+test('editor replacement follows native workflow input and preserves explicit DOM opt-out',()=>{
+  const editor={...target,inputType:'contenteditable',value:'Old text'},page={...snapshot,targets:[editor]};
+  for(const nativeInput of [true,false]){
+    for(const input of [{values:[{field:'Customer',value:'New text'}]},{edits:[{field:'Customer',from:'Old',text:'New'}]}]){
+      const flow=workflowSchema.parse({...input,nativeInput,success:{name:'Receipt',contains:'Saved'}});
+      const replacement=workflowChoices(page,flow,false).find(op=>op.action?.type==='replace')?.action;
+      assert(replacement?.type==='replace');assert.equal(replacement.backend,nativeInput?'native':'dom');
+    }
+  }
+});
 test('workflow does not confuse dispatch with success and carries actual provider diagnostics',async()=>{
   let step=0;const status:RunStatus={id:'run',sessionId:'session',provider:'typesafe-jev',status:'running',elapsedMs:0,steps:0,trace:[]};
   await executeWorkflow(status,'Save customer',workflow,false,5,async(command,input:any)=>{

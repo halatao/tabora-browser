@@ -13,7 +13,7 @@ export const actionSchema=z.discriminatedUnion('type',[
   z.object({type:z.literal('key'),targetId:ref,key:z.enum(['Enter','Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Backspace','Delete','Space']),shift:z.boolean().default(false)}).strict(),
   z.object({type:z.literal('hover'),targetId:ref}).strict(),
   z.object({type:z.literal('scroll'),targetId:ref,x:z.number().int().min(-2000).max(2000).default(0),y:z.number().int().min(-2000).max(2000)}).strict(),
-  z.object({type:z.literal('replace'),targetId:ref,start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),text:z.string().max(16000)}).strict().refine(a=>a.end>=a.start),
+  z.object({type:z.literal('replace'),targetId:ref,start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),text:z.string().max(16000),backend:z.enum(['dom','native']).optional()}).strict().refine(a=>a.end>=a.start),
   z.object({type:z.literal('drag'),targetId:ref,destinationId:ref}).strict(),
 ]);
 export type BrowserAction=z.infer<typeof actionSchema>;

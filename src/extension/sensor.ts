@@ -6,13 +6,14 @@ import {domAction} from './controls.js';
 import {exposedPoint,waitExposedPoint,ready,ExposureError} from './actionability.js';
 import {renderFrames} from './render-frames.js';
 import {siteArguments,validateSiteSchema} from '../site-schema.js';
-import {editorText} from './editor.js';
+import {editorRange,editorText} from './editor.js';
 import {ownedCombobox} from './widgets.js';
 import {passwordFields,fillPasswordFields,type PasswordFields} from './password-fields.js';
 import {clippedRedactions,type CaptureRect} from './capture-redaction.js';
 
 type SensorInput={passwordFields?:PasswordFields;passwordSecrets?:{password:string;currentPassword?:string};credential?:{username:string;password:string};op:'password_validate'|'password_fill'|'credential'|'observe'|'read'|'action'|'point'|'cancel'|'native_prepare'|'native_validate'|'native_finish'|'frame_arm'|'frame_send'|'frame_geometry'|'verify'|'capture_mask'|'capture_clear'|'capture_validate'|'download_target'|'site_discover'|'site_call';origin:string;sessionId:string;documentToken?:string;allowedOrigins?:string[];snapshotId?:string;cursor?:number;limit?:number;baseSnapshotId?:string;read?:ReadInput;action?:unknown;targetId?:string;leaseId?:string;nonce?:string;expect?:unknown;redactTargets?:string[];toolRef?:string;arguments?:unknown;release?:boolean;fresh?:boolean;visual?:{point:{x:number;y:number};rect:string}};
-type World=typeof globalThis&{__taboraSiteAbort?:AbortController;__taboraFrameListener?:(event:MessageEvent)=>void;__taboraSensor?:{sessionId:string;registry:Registry;native?:{id:string;action:ReturnType<typeof actionSchema.parse>;expires:number;point:{x:number;y:number};identity:string;focus?:Element}};__taboraOperation?:(input:SensorInput)=>Promise<unknown>};
+type EditorLease={value:string;expected:string;range:Range};
+type World=typeof globalThis&{__taboraSiteAbort?:AbortController;__taboraFrameListener?:(event:MessageEvent)=>void;__taboraSensor?:{sessionId:string;registry:Registry;native?:{id:string;action:ReturnType<typeof actionSchema.parse>;expires:number;point:{x:number;y:number};identity:string;focus?:Element;editor?:EditorLease}};__taboraOperation?:(input:SensorInput)=>Promise<unknown>};
 const world=globalThis as World;
 // Re-injection begins a new sensor generation, including after extension/host reload.
 world.__taboraSiteAbort?.abort();world.__taboraSiteAbort=undefined;world.__taboraSensor?.registry.close();world.__taboraSensor=undefined;
@@ -154,8 +155,16 @@ world.__taboraOperation=async(input:SensorInput)=>{
     }
     if(input.op==='native_validate'||input.op==='native_finish'){
       const lease=state.native;if(!lease||lease.id!==input.leaseId||lease.expires<Date.now())throw new Error('decision_expired');
-      const el=registry.resolve(lease.action.targetId,!input.release).el;if(writeIdentity(el)!==lease.identity)throw new Error('stale_reference');if(input.release)return {ok:true};ready(el);if(input.op==='native_finish'){state.native=undefined;return {ok:true,checked:el instanceof HTMLInputElement?el.checked:el.getAttribute('aria-checked')==='true',value:el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement?el.value:undefined};}
+      const el=registry.resolve(lease.action.targetId,!input.release&&input.op!=='native_finish').el;if(writeIdentity(el)!==lease.identity)throw new Error('stale_reference');if(input.release)return {ok:true};ready(el);
       if(lease.focus&&activeElement()!==lease.focus)throw new Error('focus_lost');
+      if(ancestor(el,'[data-private],[data-sensitive]')||el.matches('input[type="password"]')||['current-password','new-password','one-time-code'].includes(el.getAttribute('autocomplete')?.trim().split(/\s+/).at(-1)??''))throw new Error('sensitive_or_unsupported_field');
+      if(input.op==='native_finish'){state.native=undefined;return {ok:true,checked:el instanceof HTMLInputElement?el.checked:el.getAttribute('aria-checked')==='true',value:lease.editor&&el instanceof HTMLElement?editorText(el):el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement?el.value:undefined};}
+      if(lease.editor){
+        if(el.getAttribute('aria-readonly')==='true')throw new Error('field_readonly');
+        if(!(el instanceof HTMLElement)||!el.isContentEditable||editorText(el)!==lease.editor.value)throw new Error('stale_reference');
+        const selection=document.getSelection(),range=selection?.rangeCount===1?selection.getRangeAt(0):undefined,expected=lease.editor.range;
+        if(!range||range.startContainer!==expected.startContainer||range.startOffset!==expected.startOffset||range.endContainer!==expected.endContainer||range.endOffset!==expected.endOffset)throw new Error('selection_changed');
+      }
       if(el instanceof HTMLInputElement&&el.type==='password')throw new Error('sensitive_or_unsupported_field');
       const point=exposedPoint(el,lease.action.type==='image_click'?lease.point:undefined);if(Math.abs(point.x-lease.point.x)>2||Math.abs(point.y-lease.point.y)>2)throw new ExposureError('target_moved',{blockers:[],cause:'geometry_unstable',geometryStage:'input_validation',geometry:geometry(el),pointDelta:{...point,previousX:lease.point.x,previousY:lease.point.y},nextStep:'observe'});
       return {ok:true};
@@ -223,7 +232,17 @@ world.__taboraOperation=async(input:SensorInput)=>{
       }
       if(action.type==='image_click'&&(!input.visual||JSON.stringify(rectangle(el))!==input.visual.rect))throw new Error('stale_capture');
       if(action.type==='key'){if(!(el instanceof HTMLElement))throw new Error('wrong_target_kind');const focus=ownedCombobox(el)??el;focus.focus();if(activeElement()!==focus)throw new Error('focus_failed');}
-      if(action.type==='fill'){if(!(el instanceof HTMLTextAreaElement)&&!(el instanceof HTMLInputElement&&['text','email','search','tel','url'].includes(el.type)))throw new Error('unsupported_native_field');ready(el,true);el.focus();el.select();if(activeElement()!==el)throw new Error('focus_failed');}
+      let editor:EditorLease|undefined;
+      if(action.type==='replace'||action.type==='fill'&&el instanceof HTMLElement&&el.isContentEditable){
+        if(!(el instanceof HTMLElement)||!el.isContentEditable)throw new Error('wrong_target_kind');
+        if(el.getAttribute('aria-readonly')==='true')throw new Error('field_readonly');
+        ready(el,true);const value=editorText(el),start=action.type==='replace'?action.start:0,end=action.type==='replace'?action.end:value.length;
+        const {range}=editorRange(el,start,end),expected=value.slice(0,start)+(action.type==='replace'?action.text:action.value)+value.slice(end);
+        if(expected.length>16000)throw new Error('editor_size_limit');
+        el.focus();if(activeElement()!==el)throw new Error('focus_failed');
+        const selection=document.getSelection();if(!selection)throw new Error('selection_unavailable');
+        selection.removeAllRanges();selection.addRange(range);editor={value,expected,range:range.cloneRange()};
+      }else if(action.type==='fill'){if(!(el instanceof HTMLTextAreaElement)&&!(el instanceof HTMLInputElement&&['text','email','search','tel','url'].includes(el.type)))throw new Error('unsupported_native_field');ready(el,true);el.focus();el.select();if(activeElement()!==el)throw new Error('focus_failed');}
       let initial=geometry(el),final=initial,stable=false;
       for(let attempt=0;attempt<8;attempt++){
         await renderFrames(1500,true);registry.resolve(action.targetId,true);ready(el);final=geometry(el);
@@ -234,8 +253,8 @@ world.__taboraOperation=async(input:SensorInput)=>{
       const point=await waitExposedPoint(()=>registry.resolve(action.targetId,true).el,action.type==='image_click'?input.visual!.point:undefined);
       const destination=action.type==='drag'?await waitExposedPoint(()=>registry.resolve(action.destinationId,true).el):undefined;
       registry.resolve(action.targetId,true);ready(el);
-      state.native={id:crypto.randomUUID(),action,expires:Date.now()+15000,point,identity:writeIdentity(el),focus:['key','fill'].includes(action.type)?activeElement()??undefined:undefined};
-      return {ok:true,leaseId:state.native.id,point,destination};
+      state.native={id:crypto.randomUUID(),action,expires:Date.now()+15000,point,identity:writeIdentity(el),focus:['key','fill','replace'].includes(action.type)?activeElement()??undefined:undefined,editor};
+      return {ok:true,leaseId:state.native.id,point,destination,expectedValue:editor?.expected};
     }
     return {ok:true,...await domAction(registry,action,input.allowedOrigins)};
   }catch(error){return {ok:false,code:error instanceof Error&&/^[a-z_]+$/.test(error.message)?error.message:'invalid_request',details:error instanceof ExposureError?{phase:'actionability',dispatch:'not_sent',nextStep:'inspect_blocker',...error.details,targetId:input.targetId??(input.action as any)?.targetId,document:{visibility:document.visibilityState,hasFocus:document.hasFocus()}}:error instanceof Error&&error.message==='background_render_timeout'?{blockers:[],phase:'render',cause:'render_timeout',dispatch:'not_sent',nextStep:'retry_read'}:undefined};}
