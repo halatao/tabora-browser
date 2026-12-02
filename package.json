@@ -1,6 +1,6 @@
 {
   "name": "tabora-browser",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -31,6 +31,7 @@
     "test:capabilities": "node tests/capabilities-browser.mjs",
     "test:background": "node tests/background-browser.mjs",
     "test:widgets": "node --import tsx tests/widget-browser.mjs",
+    "test:hover-visibility": "node tests/hover-visibility-browser.mjs",
     "test:form-controls": "node tests/form-controls-browser.mjs",
     "test:password": "node --import tsx tests/password-browser.mjs",
     "test:editors": "node tests/editor-browser.mjs",

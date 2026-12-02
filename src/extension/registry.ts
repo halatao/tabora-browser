@@ -1,5 +1,5 @@
 import type {ObservationV2,TargetV2} from '../capabilities.js';
-import {ancestor,accessibleName,content,role,composedElements,PAGE_SCAN_LIMIT,controlLabel} from './semantic.js';
+import {ancestor,accessibleName,content,role,composedElements,PAGE_SCAN_LIMIT,controlLabel,visible} from './semantic.js';
 import type {RecordCollection} from '../record-collection.js';
 import {ownedCombobox} from './widgets.js';
 export type RegistryEntry={el:Element;fingerprint:string;target:TargetV2};
@@ -30,7 +30,8 @@ export class Registry{
   }
   describe(el:Element,describe:(el:Element)=>Omit<TargetV2,'id'>){
     const field=el as HTMLInputElement,sensitive=el.matches('input[type="password"],input[type="file"],[autocomplete="current-password"],[autocomplete="new-password"],[autocomplete~="one-time-code"]')||!!ancestor(el,'[data-private],[data-sensitive]'),key=JSON.stringify([innerWidth,innerHeight,scrollX,scrollY,el.scrollLeft,el.scrollTop,sensitive?undefined:field.value,field.checked,field.indeterminate,field.disabled,field.readOnly,el instanceof HTMLSelectElement?Array.from(el.selectedOptions).map(option=>option.index):undefined]),cached=this.metadata.get(el);
-    if(cached?.epoch===this.epoch&&cached.key===key&&cached.expires>performance.now())return {value:cached.value,cached:true};
+    // Hover transitions can change visibility without mutating the DOM.
+    if(cached?.epoch===this.epoch&&cached.key===key&&cached.expires>performance.now()&&cached.value.visible===visible(el))return {value:cached.value,cached:true};
     const value=describe(el);this.metadata.set(el,{epoch:this.epoch,key,expires:performance.now()+250,value});return {value,cached:false};
   }
   watch(root:Node){

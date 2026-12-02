@@ -18,6 +18,7 @@ jobs:
       - run: npm run check
       - run: ./scripts/install-host.ps1
       - run: npx playwright install chromium
+      - run: npm run test:hover-visibility
       - run: npm run test:form-controls
       - run: npm run test:password
       - run: npm run test:editors
