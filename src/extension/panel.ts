@@ -121,7 +121,7 @@ function resetPage(){for(const id of ['preview','snapshot-box','outcome'])$(id).
 async function updateProfile(patch:Partial<BrowserProfile>){profile=await rpc('profile.update',patch);resetPage();await refresh();$('notice').hidden=true;}
 async function detectProfile(){
   const result=await rpc('profile.detect',{browser:/Edg\//.test(navigator.userAgent)?'edge':'chrome',key:profile?.browserProfileKey});profileCandidates=result.candidates;
-  $('profile-choice').hidden=profileCandidates.length<2||!!profile?.browserProfileKey;
+  $('profile-choice').hidden=profileCandidates.length<2;
   $('browser-profile').replaceChildren(option('','Vyber profil'),...profileCandidates.map(p=>option(p.key,p.name)));
   $<HTMLSelectElement>('browser-profile').value=profile?.browserProfileKey??'';
   renderConnectionSetup();
